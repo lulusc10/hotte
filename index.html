@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>La Hotte du Père Noël - Mini-Jeu</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;600;700&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        xmasRed: '#a81c1c',
+                        xmasRedDark: '#780c0c',
+                        xmasGreen: '#1e5128',
+                        xmasGreenDark: '#113217',
+                        xmasGold: '#d4af37',
+                        xmasGoldLight: '#f3e5ab',
+                    },
+                    fontFamily: {
+                        christmas: ['"Mountains of Christmas"', 'cursive'],
+                        title: ['Cinzel', 'serif'],
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background: radial-gradient(circle at top, #1e293b 0%, #0f172a 60%, #07190e 100%);
+            min-height: 100vh;
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.85); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .pop-animate {
+            animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between h-screen p-3 sm:p-5">
+
+    <!-- Bandeau supérieur : Score & Vies -->
+    <header class="w-full max-w-md flex items-center justify-between bg-slate-900/90 backdrop-blur-md border border-xmasGold/40 rounded-2xl px-4 py-2.5 shadow-lg z-20">
+        <div class="flex items-center gap-2">
+            <span class="text-xl">🎁</span>
+            <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Cadeaux</div>
+                <div class="text-lg font-bold text-xmasGold leading-none">
+                    <span id="score-display">0</span> / <span id="target-display">30</span>
+                </div>
+            </div>
+        </div>
+
+        <h1 class="font-christmas text-xl sm:text-2xl text-xmasGold tracking-wide hidden sm:block">
+            La Hotte Magique
+        </h1>
+
+        <div class="flex items-center gap-1.5" id="lives-display" aria-label="Vies restantes">
+            <span class="text-lg">❤️</span>
+            <span class="text-lg">❤️</span>
+            <span class="text-lg">❤️</span>
+        </div>
+    </header>
+
+    <!-- Zone de jeu principale (Canvas responsive) -->
+    <main id="canvas-wrapper" class="relative w-full max-w-md flex-1 my-3 bg-slate-950/70 border-2 border-xmasGold/50 rounded-3xl shadow-2xl overflow-hidden">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Écran d'accueil par-dessus le canvas -->
+        <div id="start-overlay" class="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10 pop-animate">
+            <div class="w-20 h-20 rounded-full bg-xmasRed/30 border-2 border-xmasGold flex items-center justify-center text-4xl mb-4 shadow-lg">
+                🛷
+            </div>
+            <h2 class="font-christmas text-4xl text-xmasGold mb-2">Attrape les Cadeaux !</h2>
+            <p class="text-slate-300 text-sm mb-6 leading-relaxed">
+                Glisse ton doigt à gauche et à droite pour attraper <strong>30 cadeaux et chocolats</strong> sans en laisser tomber aucun !<br>
+                <span class="text-red-400 font-semibold">Attention à Krampus 👹 !</span>
+            </p>
+            <button onclick="startGame()" class="w-full py-3.5 bg-gradient-to-r from-xmasRed to-red-700 hover:from-red-600 hover:to-red-600 text-white font-bold text-lg rounded-2xl shadow-lg border border-xmasGold/40 active:scale-95 transition">
+                <i class="fa-solid fa-play mr-2 text-xmasGold"></i> Commencer
+            </button>
+        </div>
+
+        <!-- Écran Game Over -->
+        <div id="gameover-overlay" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10 pop-animate">
+            <div class="text-5xl mb-3">👹</div>
+            <h2 class="font-christmas text-4xl text-red-400 mb-2">Partie Terminée !</h2>
+            <p class="text-slate-300 text-sm mb-6">
+                Tu as perdu toutes tes vies face à Krampus ou aux cadeaux tombés. Réessaye pour récupérer les 30 cadeaux et chocolats !
+            </p>
+            <button onclick="startGame()" class="w-full py-3.5 bg-xmasGold hover:bg-amber-400 text-slate-950 font-bold text-lg rounded-2xl shadow-lg active:scale-95 transition">
+                <i class="fa-solid fa-rotate-right mr-2"></i> Rejouer
+            </button>
+        </div>
+
+        <!-- Écran Farce / Narguer après la 1ère réussite -->
+        <div id="tease-overlay" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-10 pop-animate">
+            <div class="text-5xl mb-3 animate-bounce">🎅😜</div>
+            <span class="px-3 py-1 bg-amber-500/20 border border-amber-400/50 text-amber-300 rounded-full text-xs font-bold uppercase tracking-widest mb-2">
+                Manche 1 / 2 Validée !
+            </span>
+            <h2 class="font-christmas text-4xl text-xmasGold mb-2">Héhé, trop facile !</h2>
+            <p class="text-slate-200 text-sm mb-6 leading-relaxed">
+                Tu pensais vraiment avoir le code du premier coup ? C'était juste l'échauffement !<br>
+                <strong>Prouve que ce n'était pas un coup de chance</strong> et refais-le une deuxième fois !
+            </p>
+            <button onclick="startSecondRound()" class="w-full py-3.5 bg-gradient-to-r from-xmasRed to-red-700 hover:from-red-600 hover:to-red-600 text-white font-bold text-lg rounded-2xl shadow-lg border border-xmasGold/40 active:scale-95 transition">
+                <i class="fa-solid fa-fire mr-2 text-xmasGold"></i> C'est reparti (2/2) !
+            </button>
+        </div>
+
+        <!-- Écran Victoire avec le Code/Chiffre Secret -->
+        <div id="win-overlay" class="hidden absolute inset-0 bg-gradient-to-b from-slate-900/95 to-xmasGreenDark/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-10 pop-animate">
+            <div class="text-5xl mb-3 animate-bounce">🎄</div>
+            <span class="px-3 py-1 bg-xmasGold/20 border border-xmasGold/50 text-xmasGoldLight rounded-full text-xs font-bold uppercase tracking-widest mb-2">
+                Défi Réussi !
+            </span>
+            <h2 class="font-christmas text-4xl text-xmasGold mb-2">Mission Accomplie !</h2>
+            <p class="text-slate-200 text-sm mb-4">
+                Tu as sauvé la tournée du Père Noël ! Voici ta récompense pour le coffre final :
+            </p>
+
+            <!-- Encadré du chiffre / indice final (Personnalisable ci-dessous) -->
+            <div class="w-full bg-slate-950/80 border-2 border-xmasGold rounded-2xl p-4 mb-5 shadow-inner">
+                <div class="text-xs uppercase tracking-widest text-xmasGold font-bold mb-1">Ton dernier indice secret</div>
+                <div id="secret-reward" class="text-3xl font-extrabold text-white tracking-widest">
+                    CHIFFRE : 2
+                </div>
+                <p class="text-xs text-slate-400 mt-1">
+                    Note-le précieusement pour ouvrir le Coffre de Noël !
+                </p>
+            </div>
+
+            <button onclick="startGame()" class="text-xs text-slate-300 hover:text-xmasGold underline">
+                <i class="fa-solid fa-rotate-right mr-1"></i> Rejouer une partie
+            </button>
+        </div>
+    </main>
+
+    <!-- Contrôles tactiles alternatifs en bas pour confort pouce -->
+    <footer class="w-full max-w-md flex items-center justify-between gap-3 z-20">
+        <button id="btn-left" class="flex-1 py-3 bg-slate-800/90 active:bg-xmasGold/30 border border-slate-700 rounded-2xl text-xl text-xmasGold shadow active:scale-95 transition">
+            <i class="fa-solid fa-chevron-left"></i>
+        </button>
+        <div class="text-[11px] text-slate-400 text-center px-2">
+            Glisse sur l'écran<br>ou utilise les flèches
+        </div>
+        <button id="btn-right" class="flex-1 py-3 bg-slate-800/90 active:bg-xmasGold/30 border border-slate-700 rounded-2xl text-xl text-xmasGold shadow active:scale-95 transition">
+            <i class="fa-solid fa-chevron-right"></i>
+        </button>
+    </footer>
+
+    <script>
+        // =========================================================================
+        // CONFIGURATION DU JEU (Modifiable facilement)
+        // =========================================================================
+        const TARGET_SCORE = 30; // Nombre de cadeaux à attraper pour gagner
+        const MAX_LIVES = 3;
+
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('canvas-wrapper');
+
+        let width = 0;
+        let height = 0;
+        let animationId = null;
+        let isPlaying = false;
+        let score = 0;
+        let lives = MAX_LIVES;
+        let winsCount = 0; // Nombre de fois où l'objectif de 30 a été atteint
+
+        // Joueur (Traîneau / Hotte)
+        const player = {
+            x: 0,
+            y: 0,
+            width: 72,
+            height: 44,
+            speed: 7,
+            moveLeft: false,
+            moveRight: false
+        };
+
+        // Objets qui tombent & flocons de fond
+        let items = [];
+        let snow = [];
+        let floatingTexts = [];
+        let spawnTimer = 0;
+
+        // Redimensionnement adaptatif du canvas
+        function resizeCanvas() {
+            const rect = wrapper.getBoundingClientRect();
+            width = rect.width;
+            height = rect.height;
+            canvas.width = width;
+            canvas.height = height;
+
+            player.y = height - 62;
+            if (player.x === 0 || player.x > width - player.width) {
+                player.x = (width - player.width) / 2;
+            }
+            initSnow();
+        }
+
+        function initSnow() {
+            snow = [];
+            for (let i = 0; i < 30; i++) {
+                snow.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    r: Math.random() * 2.5 + 1,
+                    vy: Math.random() * 1.2 + 0.5
+                });
+            }
+        }
+
+        // Démarrage / Redémarrage de la partie
+        function startGame() {
+            score = 0;
+            lives = MAX_LIVES;
+            items = [];
+            floatingTexts = [];
+            spawnTimer = 0;
+            isPlaying = true;
+
+            updateHUD();
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            document.getElementById('tease-overlay').classList.add('hidden');
+            document.getElementById('win-overlay').classList.add('hidden');
+
+            player.x = (width - player.width) / 2;
+
+            if (animationId) cancelAnimationFrame(animationId);
+            gameLoop();
+        }
+
+        // Lancement de la deuxième manche après le message moqueur
+        function startSecondRound() {
+            startGame();
+        }
+
+        function updateHUD() {
+            document.getElementById('score-display').innerText = score;
+            document.getElementById('target-display').innerText = TARGET_SCORE;
+
+            const livesEl = document.getElementById('lives-display');
+            let hearts = '';
+            for (let i = 0; i < MAX_LIVES; i++) {
+                hearts += i < lives ? '<span class="text-lg">❤️</span>' : '<span class="text-lg opacity-25">🖤</span>';
+            }
+            livesEl.innerHTML = hearts;
+        }
+        // Création d'un objet (Cadeau, Chocolat ou Krampus)
+        function spawnItem() {
+            const rand = Math.random();
+            let type = 'gift';
+            let emoji = '🎁';
+            let points = 1;
+
+            if (rand < 0.28) {
+                type = 'krampus';
+                emoji = '👹';
+                points = 0;
+            } else if (rand < 0.55) {
+                type = 'chocolate';
+                emoji = '🍫';
+                points = 1; // 1 point également pour les chocolats
+            } else {
+                type = 'gift';
+                emoji = '🎁';
+                points = 1;
+            }
+
+            const size = 36;
+            items.push({
+                x: Math.random() * (width - size - 16) + 8,
+                y: -size,
+                size: size,
+                vy: Math.random() * 2.0 + 2.6 + (score * 0.045),
+                type: type,
+                emoji: emoji,
+                points: points
+            });
+        }
+
+        function addFloatingText(x, y, text, color) {
+            floatingTexts.push({ x, y, text, color, alpha: 1 });
+        }
+
+        // Boucle principale du jeu
+        function gameLoop() {
+            if (!isPlaying) return;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. Neige en arrière-plan
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            snow.forEach(s => {
+                s.y += s.vy;
+                if (s.y > height) {
+                    s.y = -5;
+                    s.x = Math.random() * width;
+                }
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // 2. Déplacement clavier / boutons du joueur
+            if (player.moveLeft) player.x -= player.speed;
+            if (player.moveRight) player.x += player.speed;
+            if (player.x < 6) player.x = 6;
+            if (player.x > width - player.width - 6) player.x = width - player.width - 6;
+
+            // 3. Dessin du traîneau / hotte du joueur
+            ctx.font = '46px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🛷', player.x + player.width / 2, player.y + player.height / 2);
+
+            // 4. Apparition des objets
+            spawnTimer++;
+            const spawnRate = Math.max(26, 48 - Math.floor(score * 0.6));
+            if (spawnTimer >= spawnRate) {
+                spawnItem();
+                spawnTimer = 0;
+            }
+
+            // 5. Mise à jour & collisions des objets
+            for (let i = items.length - 1; i >= 0; i--) {
+                const it = items[i];
+                it.y += it.vy;
+
+                ctx.font = `${it.size}px Arial`;
+                ctx.fillText(it.emoji, it.x + it.size / 2, it.y + it.size / 2);
+
+                // Détection de collision avec le traîneau
+                const hitX = it.x + it.size * 0.8 > player.x && it.x + it.size * 0.2 < player.x + player.width;
+                const hitY = it.y + it.size * 0.8 > player.y && it.y + it.size * 0.2 < player.y + player.height;
+
+                if (hitX && hitY) {
+                    if (it.type === 'krampus') {
+                        lives--;
+                        addFloatingText(player.x + player.width / 2, player.y - 10, '-1 ❤️', '#f87171');
+                        updateHUD();
+                        items.splice(i, 1);
+
+                        if (lives <= 0) {
+                            endGame(false);
+                            return;
+                        }
+                    } else {
+                        score = Math.min(TARGET_SCORE, score + it.points);
+                        addFloatingText(player.x + player.width / 2, player.y - 10, `+${it.points}`, '#4ade80');
+                        updateHUD();
+                        items.splice(i, 1);
+
+                        if (score >= TARGET_SCORE) {
+                            endGame(true);
+                            return;
+                        }
+                        continue;
+                    }
+                }
+
+                // Suppression si sorti de l'écran (perte d'une vie si un cadeau ou chocolat est raté)
+                if (it.y > height + 20) {
+                    if (it.type !== 'krampus') {
+                        lives--;
+                        addFloatingText(it.x + it.size / 2, height - 25, '-1 ❤️', '#f87171');
+                        updateHUD();
+                        items.splice(i, 1);
+
+                        if (lives <= 0) {
+                            endGame(false);
+                            return;
+                        }
+                    } else {
+                        items.splice(i, 1);
+                    }
+                }
+            }
+
+            // 6. Textes flottants (+1, -1)
+            for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                const ft = floatingTexts[i];
+                ft.y -= 1.2;
+                ft.alpha -= 0.025;
+                if (ft.alpha <= 0) {
+                    floatingTexts.splice(i, 1);
+                    continue;
+                }
+                ctx.save();
+                ctx.globalAlpha = ft.alpha;
+                ctx.fillStyle = ft.color;
+                ctx.font = 'bold 18px Inter, sans-serif';
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        function endGame(won) {
+            isPlaying = false;
+            if (won) {
+                winsCount++;
+                if (winsCount === 1) {
+                    // Première réussite : on le nargue et on demande une 2e partie !
+                    document.getElementById('tease-overlay').classList.remove('hidden');
+                } else {
+                    // Deuxième réussite : vraie victoire + révélation du chiffre !
+                    winsCount = 0; // Réinitialise si jamais il veut rejouer depuis le début plus tard
+                    document.getElementById('win-overlay').classList.remove('hidden');
+                    if (typeof confetti === 'function') {
+                        confetti({
+                            particleCount: 100,
+                            spread: 75,
+                            origin: { y: 0.6 },
+                            colors: ['#d4af37', '#a81c1c', '#1e5128', '#ffffff']
+                        });
+                    }
+                }
+            } else {
+                document.getElementById('gameover-overlay').classList.remove('hidden');
+            }
+        }
+
+        // =========================================================================
+        // CONTRÔLES TACTILES (DOIGT) & SOURIS & CLAVIER
+        // =========================================================================
+        function movePlayerToClientX(clientX) {
+            if (!isPlaying) return;
+            const rect = canvas.getBoundingClientRect();
+            const relX = clientX - rect.left;
+            player.x = Math.max(6, Math.min(width - player.width - 6, relX - player.width / 2));
+        }
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                movePlayerToClientX(e.touches[0].clientX);
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                movePlayerToClientX(e.touches[0].clientX);
+            }
+        }, { passive: true });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (e.buttons === 1 || isPlaying) {
+                movePlayerToClientX(e.clientX);
+            }
+        });
+
+        // Boutons bas de l'écran (maintien tactile)
+        const btnLeft = document.getElementById('btn-left');
+        const btnRight = document.getElementById('btn-right');
+
+        btnLeft.addEventListener('touchstart', (e) => { e.preventDefault(); player.moveLeft = true; });
+        btnLeft.addEventListener('touchend', () => { player.moveLeft = false; });
+        btnLeft.addEventListener('mousedown', () => { player.moveLeft = true; });
+        btnLeft.addEventListener('mouseup', () => { player.moveLeft = false; });
+        btnLeft.addEventListener('mouseleave', () => { player.moveLeft = false; });
+
+        btnRight.addEventListener('touchstart', (e) => { e.preventDefault(); player.moveRight = true; });
+        btnRight.addEventListener('touchend', () => { player.moveRight = false; });
+        btnRight.addEventListener('mousedown', () => { player.moveRight = true; });
+        btnRight.addEventListener('mouseup', () => { player.moveRight = false; });
+        btnRight.addEventListener('mouseleave', () => { player.moveRight = false; });
+
+        // Clavier ordinateur
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') player.moveLeft = true;
+            if (e.key === 'ArrowRight') player.moveRight = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft') player.moveLeft = false;
+            if (e.key === 'ArrowRight') player.moveRight = false;
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        window.onload = function() {
+            resizeCanvas();
+            updateHUD();
+        };
+    </script>
+</body>
+</html>
